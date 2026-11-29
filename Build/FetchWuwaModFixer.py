@@ -22,15 +22,15 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-CLI_VERSION = "3.7.0"
-CLI_SHA256 = "737c71507a8bc43a0794cace0aba07bccee6967de95cfb29291c9700cc85a370"
+CLI_VERSION = "3.8.0"
+CLI_SHA256 = "60ce6bf47e792c5c80f8de02b96d3e024fb35186f20041958f78f4ba49c4aece"
 CLI_URL = (
     "https://github.com/Moonholder/Wuwa_Mod_Fixer/releases/download/"
     f"v{CLI_VERSION}/wuwa-mod-cli_v{CLI_VERSION}.exe"
 )
 
-EXPECTED_CONFIG_VERSION = "3.7.1"
-MIN_REQUIRED_CONFIG_VERSION = "3.7.0"
+EXPECTED_CONFIG_VERSION = "3.8.0"
+MIN_REQUIRED_CONFIG_VERSION = "3.8.0"
 CONFIG_URLS = [
     "https://gitee.com/moonholder/Wuwa_Mod_Fixer/raw/main/config.json",
     "https://raw.githubusercontent.com/Moonholder/Wuwa_Mod_Fixer/main/config.json",
