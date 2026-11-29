@@ -1529,6 +1529,9 @@ public partial class ModPaneFieldsKeySwapVm : ObservableObject
     [ObservableProperty] private string? _type;
     [ObservableProperty] private string _variationsCount = "Unknown";
 
+    /// <summary>录制后尚未保存：只影响按键胶囊上的小圆点，保存逻辑仍按值比较（见 AnyKeySwapChanges）。</summary>
+    [ObservableProperty] private bool _isUnsaved;
+
     /// <summary>
     /// 只给界面展示用的段名：把含方括号的原始段名翻译成中文，如 "[KeySwapTextures]" → "切换贴图"。
     /// 注意不要改成直接本地化 <see cref="SectionKey"/> —— 它是回写 ini 的数据源
