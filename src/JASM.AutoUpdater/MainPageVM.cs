@@ -140,6 +140,50 @@ public partial class MainPageVM : ObservableRecipient
     {
         IsLoading = false;
         FinishedSuccessfully = true;
+
+        // 更新完成后自动把 JASM 拉起来，而不是等用户去点「Start JASM...」按钮：
+        // 旧行为是主程序退出、更新器停在这一页，用户看到的就是「更新完 JASM 只是退出了，没有重启」。
+        // 起不来时保留按钮，用户还能手动点。
+        _ = AutoStartJasmAsync();
+    }
+
+    private async Task AutoStartJasmAsync()
+    {
+        // 给界面一点时间把「更新成功」显示出来，再交接。
+        await Task.Delay(1200);
+
+        if (!TryStartJasm())
+            return;
+
+        await Task.Delay(300);
+        Application.Current.Exit();
+    }
+
+    private bool TryStartJasm()
+    {
+        if (string.IsNullOrWhiteSpace(_newJasmExePath) || !File.Exists(_newJasmExePath))
+        {
+            Log("Could not start JASM", $"Executable not found: {_newJasmExePath}");
+            return false;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _newJasmExePath,
+                WorkingDirectory = Path.GetDirectoryName(_newJasmExePath) ?? string.Empty,
+                UseShellExecute = true
+            });
+            Serilog.Log.Information("Started JASM after update: {Exe}", _newJasmExePath);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Serilog.Log.Error(e, "Failed to start JASM after update");
+            Log("Could not start JASM", e.Message);
+            return false;
+        }
     }
 
     private async Task<UpdatePackage?> IsNewerVersionAvailable(CancellationToken cancellationToken)
@@ -476,11 +520,9 @@ public partial class MainPageVM : ObservableRecipient
     [RelayCommand]
     private async Task StartJasm()
     {
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = _newJasmExePath,
-            UseShellExecute = true
-        });
+        if (!TryStartJasm())
+            return;
+
         await Task.Delay(500);
         Application.Current.Exit();
     }
