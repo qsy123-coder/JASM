@@ -286,9 +286,9 @@ public sealed partial class ModDetailPanel : UserControl
         var tip = BuildDriveTip(tipText, tipImage);
 
         // 点击 = 复制链接(而非跳转浏览器) → 成功后展开下方说明文字框
-        btn.Click += (s, e) =>
+        btn.Click += async (s, e) =>
         {
-            if (CopyNetdiskLink(url, name))
+            if (await CopyNetdiskLinkAsync(url, name))
                 tip.Visibility = Visibility.Visible;
         };
 
@@ -310,26 +310,56 @@ public sealed partial class ModDetailPanel : UserControl
         };
     }
 
-    /// <summary>复制网盘链接到剪贴板（不再直接跳转浏览器）。成功返回 true，失败弹错误 toast 并返回 false。</summary>
-    private bool CopyNetdiskLink(string url, string platform)
+    /// <summary>
+    /// 复制网盘链接到剪贴板（不再直接跳转浏览器）。成功返回 true，失败弹错误 toast 并返回 false。
+    ///
+    /// 首次点击偶发失败是 OLE 剪贴板的瞬时占用（0x800401D0 CLIPBRD_E_CANT_OPEN）：
+    /// 剪贴板管理器 / 网盘客户端 / 输入法会在很短的时间窗里持有它，第二次点就好了。
+    /// 这里在 UI 线程上做几次短重试；<c>Flush</c> 只是让系统在退出后保留内容，
+    /// 它失败不改变「内容已经放进剪贴板」的事实，所以不当作复制失败。
+    /// </summary>
+    private async Task<bool> CopyNetdiskLinkAsync(string url, string platform)
     {
-        try
+        const int maxAttempts = 3;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            data.SetText(url);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Failed to copy netdisk link to clipboard");
-            App.GetService<NotificationManager>()?.ShowNotification("复制失败", "无法复制网盘链接，请手动复制。",
-                TimeSpan.FromSeconds(4));
-            return false;
+            try
+            {
+                var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                data.SetText(url);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+
+                try
+                {
+                    Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+                }
+                catch (Exception flushException)
+                {
+                    // SetContent 已经成功：链接在剪贴板里，Flush 失败只影响「应用退出后是否保留」。
+                    _logger.Debug(flushException,
+                        "Clipboard.Flush failed after SetContent (attempt {Attempt})", attempt);
+                }
+
+                _logger.Information("Copied {Platform} netdisk link to clipboard", platform);
+                return true;
+            }
+            catch (Exception ex) when (attempt < maxAttempts)
+            {
+                _logger.Debug(ex, "Clipboard busy, retrying copy ({Attempt}/{MaxAttempts})",
+                    attempt, maxAttempts);
+                await Task.Delay(60 * attempt);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "Failed to copy netdisk link to clipboard");
+                App.GetService<NotificationManager>()?.ShowNotification("复制失败", "无法复制网盘链接，请手动复制。",
+                    TimeSpan.FromSeconds(4));
+                return false;
+            }
         }
 
-        _logger.Information("Copied {Platform} netdisk link to clipboard", platform);
-        return true;
+        return false;
     }
 
     /// <summary>根据网盘平台名返回对应的说明文本与提示截图文件名（不匹配则为通用兜底、无截图）。</summary>
