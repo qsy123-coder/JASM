@@ -64,12 +64,16 @@ public static class MarketQueryEngine
 
         if (character == MarketCategoryKeys.Skins)
         {
-            return !string.Equals(row.Character, MarketCategoryKeys.Ui, StringComparison.Ordinal)
-                   && !string.Equals(row.Character, MarketCategoryKeys.OtherMisc, StringComparison.Ordinal);
+            // 别名（反虚化整句 / 怪物）同样要从「角色皮肤」里排除。
+            return MarketCharacterNormalizer.IsSkins(row.Character);
         }
 
-        // PostgREST 的 eq 是大小写敏感的精确匹配。
-        return string.Equals(row.Character, character, StringComparison.Ordinal);
+        // PostgREST 的 eq 是大小写敏感的精确匹配；这里与线上一样先归一化别名，
+        // 否则点「陆赫斯」会漏掉线上写作「路赫斯」的那两行。
+        return string.Equals(
+            MarketCharacterNormalizer.Normalize(row.Character),
+            MarketCharacterNormalizer.Normalize(character),
+            StringComparison.Ordinal);
     }
 
     private static List<T> Sort<T>(List<T> rows, MarketSortKey sortKey) where T : IMarketModRow

@@ -54,7 +54,14 @@ public sealed record MarketCategoryTally
             // 与视图的 btrim(character) <> '' 口径一致；非正数计数同样丢弃（防御坏数据）。
             if (string.IsNullOrWhiteSpace(name) || count <= 0) continue;
 
-            byCharacter[name] = byCharacter.TryGetValue(name, out var existing) ? existing + count : count;
+            // 别名先归并（路赫斯→陆赫斯、反虚化整句→UI、怪物→杂项），
+            // 否则同一个角色会在侧栏出现两行、点 UI 又漏掉别名行。
+            var canonical = MarketCharacterNormalizer.Normalize(name);
+            if (canonical.Length == 0) continue;
+
+            byCharacter[canonical] = byCharacter.TryGetValue(canonical, out var existing)
+                ? existing + count
+                : count;
             total += count;
         }
 
