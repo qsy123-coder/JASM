@@ -10,13 +10,13 @@ namespace GIMI_ModManager.Core.Services.WuwaModFixer;
 public static class WuwaModFixerProtocol
 {
     /// <summary>内置的 CLI 版本。与上游 release asset 的版本号一致，不带 v 前缀。</summary>
-    public const string CliVersion = "3.8.0";
+    public const string CliVersion = "3.7.0";
 
     /// <summary>
     /// 内置 CLI 的 SHA256（小写十六进制）。固定版本的意义就在于这个哈希：
     /// 上游同名资产重新上传、或本地文件被杀软改写，都必须被发现。
     /// </summary>
-    public const string CliSha256 = "60ce6bf47e792c5c80f8de02b96d3e024fb35186f20041958f78f4ba49c4aece";
+    public const string CliSha256 = "737c71507a8bc43a0794cace0aba07bccee6967de95cfb29291c9700cc85a370";
 
     /// <summary>CLI 可执行文件名（释放到运行目录后使用）。</summary>
     public const string CliFileName = "wuwa-mod-cli.exe";
