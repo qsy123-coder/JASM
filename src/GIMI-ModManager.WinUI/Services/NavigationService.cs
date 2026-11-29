@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.WinUI.UI.Animations;
 using GIMI_ModManager.WinUI.Contracts.Services;
 using GIMI_ModManager.WinUI.Contracts.ViewModels;
@@ -9,6 +10,7 @@ using GIMI_ModManager.WinUI.ViewModels.CharacterGalleryViewModels;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
+using Serilog;
 
 namespace GIMI_ModManager.WinUI.Services;
 
@@ -18,6 +20,7 @@ public class NavigationService : INavigationService
 {
     private readonly ILocalSettingsService _localSettingsService;
     private readonly IPageService _pageService;
+    private readonly ILogger _logger;
     private object? _lastParameterUsed;
     private Frame? _frame;
     private readonly List<NavigationHistoryItem> _navigationHistory = new();
@@ -51,10 +54,11 @@ public class NavigationService : INavigationService
     [MemberNotNullWhen(true, nameof(Frame), nameof(_frame))]
     public bool CanGoForward => Frame != null && Frame.CanGoForward;
 
-    public NavigationService(IPageService pageService, ILocalSettingsService localSettingsService)
+    public NavigationService(IPageService pageService, ILocalSettingsService localSettingsService, ILogger logger)
     {
         _pageService = pageService;
         _localSettingsService = localSettingsService;
+        _logger = logger.ForContext<NavigationService>();
     }
 
     private void RegisterFrameEvents()
@@ -122,9 +126,12 @@ public class NavigationService : INavigationService
         {
             _frame.Tag = clearNavigation;
             var vmBeforeNavigation = _frame.GetPageViewModel();
+            var sw = Stopwatch.StartNew();
             var navigated = transitionInfo is null
                 ? _frame.Navigate(pageType, parameter)
                 : _frame.Navigate(pageType, parameter, transitionInfo);
+            _logger.Information("[Nav] {Page} 构造/导航 {Elapsed}ms (ok={Navigated})",
+                pageType.Name, sw.ElapsedMilliseconds, navigated);
 
             if (navigated)
             {
@@ -186,7 +193,10 @@ public class NavigationService : INavigationService
 
             if (frame.GetPageViewModel() is INavigationAware navigationAware)
             {
+                var sw = Stopwatch.StartNew();
                 navigationAware.OnNavigatedTo(e.Parameter);
+                _logger.Information("[Nav] {Page} OnNavigatedTo 同步段 {Elapsed}ms",
+                    e.SourcePageType.Name, sw.ElapsedMilliseconds);
             }
 
             Navigated?.Invoke(sender, e);
