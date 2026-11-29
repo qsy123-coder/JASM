@@ -321,6 +321,8 @@ public partial class CharactersViewModel : ObservableRecipient, INavigationAware
 
     public async void OnNavigatedTo(object parameter)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
         if (parameter is not ICategory category)
         {
             _logger.Error("Invalid parameter type {ParameterType}", parameter?.GetType().FullName);
@@ -487,6 +489,9 @@ public partial class CharactersViewModel : ObservableRecipient, INavigationAware
 
         _isNavigating = false;
         ResetContent();
+
+        _logger.Information("[Nav] Characters 初始化完成 {Elapsed}ms：{Count} 个条目（{Category}）",
+            sw.ElapsedMilliseconds, Characters.Count, _category.InternalName.Id);
 
         var lastPageType = _navigationService.GetNavigationHistory().SkipLast(1).LastOrDefault();
         if (lastPageType?.PageType == typeof(CharacterDetailsPage) ||
