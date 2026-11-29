@@ -22,15 +22,16 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-CLI_VERSION = "3.8.0"
-CLI_SHA256 = "60ce6bf47e792c5c80f8de02b96d3e024fb35186f20041958f78f4ba49c4aece"
+CLI_VERSION = "3.7.0"
+CLI_SHA256 = "737c71507a8bc43a0794cace0aba07bccee6967de95cfb29291c9700cc85a370"
 CLI_URL = (
     "https://github.com/Moonholder/Wuwa_Mod_Fixer/releases/download/"
     f"v{CLI_VERSION}/wuwa-mod-cli_v{CLI_VERSION}.exe"
 )
 
+# COS 上的配置当前是 3.8.0，但它的 min_required_version = 3.7.0，内置 3.7.0 CLI 可用。
 EXPECTED_CONFIG_VERSION = "3.8.0"
-MIN_REQUIRED_CONFIG_VERSION = "3.8.0"
+MIN_REQUIRED_CONFIG_VERSION = "3.7.0"
 # 首选 JASM COS：运维替换这里的 config.json 后，已发布客户端的静默检查就能拿到，
 # 不需要重新发版。Gitee / GitHub 只作为 COS 不可用时的构建期回退。
 CONFIG_URLS = [
