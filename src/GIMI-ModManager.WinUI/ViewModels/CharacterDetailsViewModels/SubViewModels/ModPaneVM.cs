@@ -194,11 +194,13 @@ public sealed partial class ModPaneVM(
 
             // 扫描所有 ini 文件提取按键绑定
             var keyBindingGroups = Core.Entities.Mods.Helpers.ModIniKeyBindingParser.ParseAllKeyBindings(mod.FullPath);
-            _logger.Information("[ModPaneVM] 按键绑定解析完成: {Groups} 个文件, {Total} 条绑定",
+            // 每条绑定一行 Information 日志会在同步文件 sink 上写出几十上百次，点一个 Mod
+            // 就能感到明显卡顿；汇总降到 Debug，逐条只留 Verbose。
+            _logger.Debug("[ModPaneVM] 按键绑定解析完成: {Groups} 个文件, {Total} 条绑定",
                 keyBindingGroups.Count, keyBindingGroups.Sum(g => g.Bindings.Count));
             foreach (var g in keyBindingGroups)
             foreach (var b in g.Bindings)
-                _logger.Information("[ModPaneVM]   [{File}] {Section} → '{Key}' (arrow={Arrow})",
+                _logger.Verbose("[ModPaneVM]   [{File}] {Section} → '{Key}' (arrow={Arrow})",
                     g.IniFileRelativePath, b.SectionName, b.KeyValue, b.IsArrowKey);
 
             return new { modEntry, modSettings, keySwaps, keyBindingGroups };
