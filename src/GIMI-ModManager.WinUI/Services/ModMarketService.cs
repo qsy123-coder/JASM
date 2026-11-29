@@ -57,14 +57,13 @@ public class ModMarketService
 
             if (!string.IsNullOrWhiteSpace(character) && character != "all")
             {
-                if (character == "Skins")
+                if (character == MarketCategoryKeys.Skins)
                 {
-                    filters.Add("character=not.eq.UI");
-                    filters.Add("character=not.eq.Other/Misc");
+                    AddSkinsExclusionFilters(filters);
                 }
                 else
                 {
-                    filters.Add($"character=eq.{Uri.EscapeDataString(character)}");
+                    filters.Add(BuildCharacterFilter(character));
                 }
             }
             if (contentFilter == "SFW")
@@ -292,6 +291,25 @@ public class ModMarketService
                         imageLookup[key] = c.ImageUri;
             }
 
+            // 市场分类名与本地角色名对不上、但语义上就是该角色头像的几条。
+            // 分类名的合并（陆赫斯→路赫斯、反虚化整句→UI、怪物→杂项）在 MarketCharacterNormalizer；
+            // 这里只负责「名字对不上但图要用谁」的映射。
+            var categoryImageAliases = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["路赫斯"] = "Luuk", // 规范名与本地显示名（陆 • 赫斯）不同，靠内部名取图
+                ["爱弥斯的机甲"] = "Aemeath",
+                ["芙露德莉斯"] = "Cartethyia",
+                ["滑翔翼,翱翔翼,科考摩托"] = _gameService.GlidersCharacterInternalName
+            };
+
+            foreach (var (categoryKey, internalName) in categoryImageAliases)
+            {
+                if (imageLookup.TryGetValue(internalName, out var aliasUri))
+                    imageLookup[categoryKey] = aliasUri;
+                else
+                    _logger.Warning("分类 {Category} 找不到角色 {Character} 的头像", categoryKey, internalName);
+            }
+
             _logger.Debug("ImageLookup has {Count} entries for {CharCount} characters",
                 imageLookup.Count, chars.Count);
         }
@@ -429,6 +447,33 @@ public class ModMarketService
     /// </summary>
     private sealed record MarketRequest(string Filters, string PostgrestQuery, MarketQuery Local);
 
+    /// <summary>
+    /// 角色筛选要覆盖该规范键在线上所有别名写法：
+    /// 单写法 → <c>character=eq.X</c>；多写法 → <c>or=(character.eq.X,character.eq.Y)</c>。
+    /// 别名表见 <see cref="MarketCharacterNormalizer"/>，与本地快照路径共用同一份。
+    /// </summary>
+    private static string BuildCharacterFilter(string canonicalKey)
+    {
+        var aliases = MarketCharacterNormalizer.AliasesFor(canonicalKey);
+
+        if (aliases.Count == 1)
+            return $"character=eq.{Uri.EscapeDataString(aliases[0])}";
+
+        var orExpression = string.Join(",", aliases.Select(alias =>
+            $"character.eq.{Uri.EscapeDataString(alias)}"));
+        return $"or=({orExpression})";
+    }
+
+    /// <summary>「角色皮肤」= 排除 UI / 杂项及其全部别名（反虚化整句、怪物）。</summary>
+    private static void AddSkinsExclusionFilters(List<string> filters)
+    {
+        foreach (var alias in MarketCharacterNormalizer.AliasesFor(MarketCategoryKeys.Ui)
+                     .Concat(MarketCharacterNormalizer.AliasesFor(MarketCategoryKeys.OtherMisc)))
+        {
+            filters.Add($"character=not.eq.{Uri.EscapeDataString(alias)}");
+        }
+    }
+
     private MarketRequest BuildQuery(
         string? character,
         string? search,
@@ -451,13 +496,12 @@ public class ModMarketService
         {
             if (character == MarketCategoryKeys.Skins)
             {
-                // Skins = everything except UI and Other/Misc
-                filters.Add($"character=not.eq.{MarketCategoryKeys.Ui}");
-                filters.Add($"character=not.eq.{MarketCategoryKeys.OtherMisc}");
+                // Skins = everything except UI and Other/Misc（含它们的别名写法）
+                AddSkinsExclusionFilters(filters);
             }
             else
             {
-                filters.Add($"character=eq.{Uri.EscapeDataString(character)}");
+                filters.Add(BuildCharacterFilter(character));
             }
         }
 
