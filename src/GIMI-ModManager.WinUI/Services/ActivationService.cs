@@ -14,6 +14,7 @@ using GIMI_ModManager.WinUI.Models.Settings;
 using GIMI_ModManager.WinUI.Services.AppManagement;
 using GIMI_ModManager.WinUI.Services.AppManagement.Updating;
 using GIMI_ModManager.WinUI.Services.DragDrop;
+using GIMI_ModManager.WinUI.Services.GameDataSync;
 using GIMI_ModManager.WinUI.Services.ModHandling;
 using GIMI_ModManager.WinUI.Services.Notifications;
 using GIMI_ModManager.WinUI.Services.Overlay;
@@ -382,6 +383,38 @@ public class ActivationService : IActivationService
             catch (Exception e)
             {
                 Serilog.Log.Warning(e, "[OilGloss] 启动复位全局变量失败");
+            }
+        });
+
+        // 游戏数据：每次启动自动检查，有新版本直接下载并安装，不再等用户进设置页手动点。
+        // 受设置页的「启动时自动检查更新」开关控制；失败只记日志，不影响启动。
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var syncSettings = await _localSettingsService
+                    .ReadOrCreateSettingAsync<GameDataSyncSettings>(GameDataSyncSettings.Key)
+                    .ConfigureAwait(false);
+                if (!syncSettings.AutoSyncOnStartup)
+                {
+                    Serilog.Log.Information("[GameDataSync] 启动自动同步已关闭");
+                    return;
+                }
+
+                var selectedGame = await _selectedGameService.GetSelectedGameAsync().ConfigureAwait(false);
+                if (!Enum.TryParse<SupportedGames>(selectedGame, out var game))
+                {
+                    Serilog.Log.Warning("[GameDataSync] 无法识别当前游戏 {Game}，跳过启动自动同步", selectedGame);
+                    return;
+                }
+
+                var syncService = App.GetService<GameDataSyncService>();
+                var result = await syncService.CheckAndSyncAsync(game, isManual: false).ConfigureAwait(false);
+                Serilog.Log.Information("[GameDataSync] 启动自动同步结果：{Result}（{Game}）", result, game);
+            }
+            catch (Exception e)
+            {
+                Serilog.Log.Warning(e, "[GameDataSync] 启动自动同步失败（不影响启动）");
             }
         });
     }
