@@ -327,8 +327,22 @@ public class ActivationService : IActivationService
     private async Task StartupAsync()
     {
         await _themeSelectorService.SetRequestedThemeAsync();
-        await _genshinProcessManager.TryInitialize();
-        await _threeDMigtoProcessManager.TryInitialize();
+
+        // 进程管理器只是查一次命令定义 + 看进程在不在，和首屏无关。
+        // 放到后台，避免启动时和角色列表/Mod 扫描抢磁盘与 UI 线程。
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _genshinProcessManager.TryInitialize().ConfigureAwait(false);
+                await _threeDMigtoProcessManager.TryInitialize().ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                Serilog.Log.Warning(e, "后台初始化进程管理器失败（不影响首屏）");
+            }
+        });
+
         await _updateChecker.InitializeAsync();
         await _modUpdateAvailableChecker.InitializeAsync().ConfigureAwait(false);
         await Task.Run(() => _autoUpdaterService.UpdateAutoUpdater()).ConfigureAwait(false);
