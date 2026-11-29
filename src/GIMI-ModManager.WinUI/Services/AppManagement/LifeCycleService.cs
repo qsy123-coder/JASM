@@ -52,7 +52,21 @@ public class LifeCycleService(
         if (postShutdownLogic is not null)
             await postShutdownLogic();
         _logger.Debug("Restarting app with args: {Args}", args);
-        var error = AppInstance.Restart(args);
+
+        // 非打包（unpackaged）下 AppInstance.Restart 可能直接抛 COMException，而不是返回
+        // 一个失败原因。这里必须兜住：否则异常一路冒到调用方，进程已经 shutdown 完，
+        // 用户看到的就是「JASM 退出了，但没有再起来」。
+        // 不写枚举类型名：不同 WinAppSDK 版本的返回类型/可见性会变，用 var + ToString 最稳。
+        string error;
+        try
+        {
+            error = AppInstance.Restart(args).ToString();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            _logger.Error(ex, "AppInstance.Restart threw; falling back to legacy restart");
+        }
 
 
         if (notifyOnError)
@@ -168,6 +182,14 @@ public class LifeCycleService(
             return;
         }
 
+        // **必须先写交接凭条，再起新进程**。
+        //
+        // 旧代码直接 Process.Start 然后退出：新进程启动时旧进程往往还没退完，单实例检查
+        // 会把新的一份当成「已经有一个 JASM 在跑」直接 Exit —— 用户看到的就是
+        // 「更新/配置完 JASM 退出后没有重启」。凭条里写着前任 pid，新进程会先等它退出，
+        // 再绕过单实例检查继续启动（同 RestartWithoutElevationAsync 的机制）。
+        UnelevatedRelaunchMarker.Write(_logger, Environment.ProcessId);
+
         try
         {
             Process.Start(new ProcessStartInfo
@@ -185,6 +207,7 @@ public class LifeCycleService(
         catch (Exception e)
         {
             _logger.Error(e, "Error restarting app");
+            UnelevatedRelaunchMarker.Clear(_logger);
             _notificationManager.ShowNotification(_localizer.GetLocalizedStringOrDefault("LifeCycle_ErrorRestartingTitle", defaultValue: "Error restarting app"), _localizer.GetLocalizedStringOrDefault("LifeCycle_PleaseRestartManuallyShortMessage", defaultValue: "Please restart manually"),
                 TimeSpan.FromSeconds(4));
             await Task.Delay(TimeSpan.FromSeconds(3));
