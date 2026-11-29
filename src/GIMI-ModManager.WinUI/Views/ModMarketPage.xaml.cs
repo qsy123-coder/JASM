@@ -18,6 +18,37 @@ public sealed partial class ModMarketPage : Page
     // 离屏卡片的进度圈默认折叠、不空转。
     private readonly List<PendingCard> _pendingImages = [];
 
+    // 滚动时 ViewChanged 每秒会来几十次；每来一次都全量扫 _pendingImages + TransformToVisual，
+    // 再同步设 BitmapImage.Source，是「滑一下卡一下」的主要来源。这里把懒加载合并到
+    // 每 80ms 一次，并限制单次最多加载的图片数，保证滚动期间 UI 线程有喘息。
+    private DispatcherQueueTimer? _lazyLoadTimer;
+    private const int MaxImagesPerLazyPass = 12;
+    private const int CardImageDecodeWidth = 480;
+
+    private void ScheduleLazyLoad()
+    {
+        if (_lazyLoadTimer is null)
+        {
+            _lazyLoadTimer = DispatcherQueue.CreateTimer();
+            _lazyLoadTimer.Interval = TimeSpan.FromMilliseconds(80);
+            _lazyLoadTimer.IsRepeating = false;
+            _lazyLoadTimer.Tick += LazyLoadTimer_Tick;
+        }
+
+        // 已经在跑就不再重置：连续滚动时每 80ms 仍能加载一批，而不是等到手停下来才加载。
+        if (!_lazyLoadTimer.IsRunning)
+            _lazyLoadTimer.Start();
+    }
+
+    private void LazyLoadTimer_Tick(DispatcherQueueTimer sender, object args)
+    {
+        LazyLoadVisibleImages();
+
+        // 布局还没完成（ViewportHeight 仍是 0）时才继续等一帧；否则交给下一次滚动/加卡触发。
+        if (CardScrollViewer.ViewportHeight <= 0)
+            ScheduleLazyLoad();
+    }
+
     public ModMarketPage()
     {
         ViewModel = App.GetService<ModMarketViewModel>();
@@ -74,21 +105,24 @@ public sealed partial class ModMarketPage : Page
                     break;
             }
 
-            // Force layout so ScrollViewer picks up new extent
+            // 只标脏，不在这里同步 UpdateLayout：一次加 24 张卡片时强制整面板布局
+            // 会卡住 UI 一帧（滚到底部触发翻页时最明显）。布局交给下一次 pass。
             ModCardsPanel.InvalidateMeasure();
-            ModCardsPanel.UpdateLayout();
 
-            // 懒加载:先加载当前视口内的图;再排一帧兜底(首次布局完成后 ViewportHeight 才可读)
-            LazyLoadVisibleImages();
-            DispatcherQueue.TryEnqueue(() => LazyLoadVisibleImages());
+            // 懒加载:先加载当前视口内的图;首次布局完成后 ViewportHeight 才可读，定时器会兜底
+            ScheduleLazyLoad();
 
-            // If content fits viewport, auto-load more
-            if (CardScrollViewer.ScrollableHeight <= 0
-                && ViewModel.HasMorePages && !ViewModel.IsLoading
-                && ModCardsPanel.Children.Count > 0)
+            // If content fits viewport, auto-load more.
+            // ScrollableHeight 要等布局完成才准，所以排到下一帧再判断。
+            DispatcherQueue.TryEnqueue(() =>
             {
-                _ = ViewModel.LoadMoreCommand.ExecuteAsync(null);
-            }
+                if (CardScrollViewer.ScrollableHeight <= 0
+                    && ViewModel.HasMorePages && !ViewModel.IsLoading
+                    && ModCardsPanel.Children.Count > 0)
+                {
+                    _ = ViewModel.LoadMoreCommand.ExecuteAsync(null);
+                }
+            });
         });
     }
 
@@ -367,6 +401,7 @@ public sealed partial class ModMarketPage : Page
         var overscan = h * 0.5;
         var top = -overscan;
         var bottom = h + overscan;
+        var loadedThisPass = 0;
         for (var i = _pendingImages.Count - 1; i >= 0; i--)
         {
             var e = _pendingImages[i];
@@ -385,7 +420,12 @@ public sealed partial class ModMarketPage : Page
                 e.Ring.Visibility = Visibility.Visible;
                 e.Ring.IsActive = true;
             }
-            e.Thumb.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(e.Url));
+            // 卡片图片区设计宽 304，480 已覆盖高分屏；不设 DecodePixelWidth 会按原图
+            // （常见 750×1268）解码，滚动时每张图都要在 UI 线程解一遍，正是卡顿来源。
+            e.Thumb.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(e.Url))
+            {
+                DecodePixelWidth = CardImageDecodeWidth
+            };
 
             // 模糊背景:同一张图、极低分辨率(拉到卡片宽就是一片柔和色块),填住主图两边的窄边
             if (e.Backdrop is not null)
@@ -395,6 +435,10 @@ public sealed partial class ModMarketPage : Page
                 };
 
             _pendingImages.RemoveAt(i);
+
+            // 单次最多加载这么多张：滚动中连续解码十几张就会掉帧，剩下的交给下一次 80ms 扫描。
+            if (++loadedThisPass >= MaxImagesPerLazyPass)
+                break;
         }
     }
 
@@ -446,8 +490,9 @@ public sealed partial class ModMarketPage : Page
 
     private void ScrollViewer_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
     {
-        // 滚动过程中也要触发懒加载,让滚入视口的图片提前就绪
-        LazyLoadVisibleImages();
+        // 滚动过程中也要触发懒加载,让滚入视口的图片提前就绪。
+        // 不直接全量扫描：ViewChanged 每秒几十次，合并到 80ms 一次。
+        ScheduleLazyLoad();
         if (e.IsIntermediate) return;
         if (CardScrollViewer.VerticalOffset >= CardScrollViewer.ScrollableHeight - 200
             && !ViewModel.IsLoading && ViewModel.HasMorePages)
