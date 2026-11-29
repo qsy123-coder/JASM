@@ -1434,6 +1434,15 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware,
                 SyncResult.NoReleaseFound => _localizer.GetLocalizedStringOrDefault("SettingsVM_GameDataSyncNoRelease", defaultValue: "No data release found"),
                 _ => ""
             };
+
+            // 数据已经替换到磁盘。虽然 GameDataSyncService 会就地重载 GameService，
+            // 但用户预期的是「同步完 JASM 自己重启」；而且部分角色图/本地化需要新进程才会刷新。
+            // 这里复用统一的重启流程（RestartAsync 现在带交接凭条，不会退出了起不来）。
+            if (result == SyncResult.Success)
+            {
+                await Task.Delay(800);
+                await RestartAppAsync(0);
+            }
         }
         finally
         {
