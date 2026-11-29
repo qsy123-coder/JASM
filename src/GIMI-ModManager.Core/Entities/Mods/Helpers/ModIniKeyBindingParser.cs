@@ -32,6 +32,8 @@ public static class ModIniKeyBindingParser
         {
             _logger.Information("[KeyBindingParser] 解析: {File}", iniFilePath);
             var bindings = ParseKeyBindingsFromFile(iniFilePath);
+            foreach (var binding in bindings)
+                binding.IniFilePath = iniFilePath;
             _logger.Information("[KeyBindingParser]   → 找到 {Count} 条绑定", bindings.Count);
 
             foreach (var b in bindings)
@@ -128,6 +130,9 @@ public static class ModIniKeyBindingParser
                         {
                             SectionName = currentSection,
                             KeyValue = parsed?.KeyDisplay ?? FriendlyKeyName(value),
+                            RawKeyExpression = value.Trim(),
+                            LineIndex = i,
+                            IsKeyValueLine = true,
                             RawLine = trimmed,
                             ActionLabel = IsKeyActionSection(currentSection)
                                 ? SectionToAction(currentSection) : currentSection,
@@ -152,6 +157,9 @@ public static class ModIniKeyBindingParser
                         {
                             SectionName = currentSection,
                             KeyValue = parsed.Value.KeyDisplay,
+                            RawKeyExpression = trimmed,
+                            LineIndex = i,
+                            IsKeyValueLine = false,
                             RawLine = trimmed,
                             ActionLabel = SectionToAction(currentSection),
                             Description = lastComment ?? "",
@@ -214,7 +222,7 @@ public static class ModIniKeyBindingParser
     /// <paramref name="ModifierKeyCodes"/> 只包含 ini 里**显式列出**的 ctrl / shift / alt；
     /// <c>no_ctrl</c> / <c>no_shift</c> / <c>no_alt</c> 是「禁止条件」语义，不会进这个列表。
     /// </summary>
-    private readonly record struct ParsedKeyAction(
+    internal readonly record struct ParsedKeyAction(
         string KeyDisplay,
         bool IsArrow,
         ushort? KeyCode,
@@ -227,7 +235,7 @@ public static class ModIniKeyBindingParser
     ///   "no_ctrl no_shift VK_LBUTTON" → KeyDisplay="鼠标左键", KeyCode=null（鼠标键不合成发送）
     /// 整行只有修饰键（如 "ctrl"）时返回 null，显示回退交给调用方。
     /// </summary>
-    private static ParsedKeyAction? ParseKeyActionLine(string line)
+    internal static ParsedKeyAction? ParseKeyActionLine(string line)
     {
         var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return null;
@@ -300,11 +308,11 @@ public static class ModIniKeyBindingParser
         };
     }
 
-    private static string FriendlyKeyName(string keyValue)
+    internal static string FriendlyKeyName(string keyValue)
         => VirtualKeyMap.Resolve(keyValue).Display;
 
     /// <summary>判断 key = value 中的值是否代表方向键</summary>
-    private static bool IsArrowKeyValue(string keyValue)
+    internal static bool IsArrowKeyValue(string keyValue)
     {
         var k = keyValue.Trim().ToUpperInvariant();
         return k is "↑" or "↓" or "←" or "→"
@@ -380,13 +388,51 @@ public class ModIniKeyBindingGroup : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public class ModIniKeyBindingEntry
+public class ModIniKeyBindingEntry : INotifyPropertyChanged
 {
     /// <summary>原始段落名，如 "[KeyHold]"</summary>
     public string SectionName { get; set; } = string.Empty;
 
     /// <summary>友好的按键显示，如 "Ctrl+Shift+H"、"→"、"🖱 左键"</summary>
-    public string KeyValue { get; set; } = string.Empty;
+    public string KeyValue
+    {
+        get => _keyValue;
+        set
+        {
+            if (_keyValue == value) return;
+            _keyValue = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private string _keyValue = string.Empty;
+
+    /// <summary>
+    /// 可直接回写 ini 的按键表达式：
+    /// <c>key = VK_F7</c> 行取等号后的 <c>VK_F7</c>；<c>[Key*]</c> 段落取整行
+    /// （如 <c>no_ctrl no_shift VK_RIGHT</c>）。按键胶囊的 RawKey 绑这个值。
+    /// </summary>
+    public string RawKeyExpression
+    {
+        get => _rawKeyExpression;
+        set
+        {
+            if (_rawKeyExpression == value) return;
+            _rawKeyExpression = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private string _rawKeyExpression = string.Empty;
+
+    /// <summary>所属 ini 文件的绝对路径（由 <see cref="ModIniKeyBindingParser.ParseAllKeyBindings"/> 回填）。</summary>
+    public string IniFilePath { get; set; } = string.Empty;
+
+    /// <summary>在 ini 文件中的 0 基行号。</summary>
+    public int LineIndex { get; set; } = -1;
+
+    /// <summary>true = <c>key = ...</c> 行；false = <c>[Key*]</c> 段落里的独立按键行。</summary>
+    public bool IsKeyValueLine { get; set; }
 
     /// <summary>原始 ini 行（调试用），如 "no_ctrl no_shift VK_RIGHT"</summary>
     public string RawLine { get; set; } = string.Empty;
@@ -406,13 +452,36 @@ public class ModIniKeyBindingEntry
     public string DisplayLabel => KeyBindingLabelLocalizer.LocalizeSectionName(SectionName);
 
     /// <summary>是否为方向键（UI 层用图标而非文字显示）</summary>
-    public bool IsArrowKey { get; set; }
+    public bool IsArrowKey
+    {
+        get => _isArrowKey;
+        set
+        {
+            if (_isArrowKey == value) return;
+            _isArrowKey = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private bool _isArrowKey;
 
     /// <summary>
     /// 主键的 Windows 虚拟键码。为 <c>null</c> 表示该条目**无法**合成发送：
     /// 鼠标键（VK_LBUTTON / RBUTTON / MBUTTON）、词表里没有的键名（如 <c>key = $swapvar</c>）。
     /// </summary>
-    public ushort? KeyCode { get; set; }
+    public ushort? KeyCode
+    {
+        get => _keyCode;
+        set
+        {
+            if (_keyCode == value) return;
+            _keyCode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSendKey));
+        }
+    }
+
+    private ushort? _keyCode;
 
     /// <summary>
     /// 发送前需要按住的修饰键虚拟键码（Ctrl=0x11 / Shift=0x10 / Alt=0x12），按 ini 里出现的顺序。
@@ -422,4 +491,9 @@ public class ModIniKeyBindingEntry
 
     /// <summary>true = 可以合成发送（键盘键且解析出了虚拟键码）。UI 直接拿它做 IsEnabled。</summary>
     public bool CanSendKey => KeyCode.HasValue;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

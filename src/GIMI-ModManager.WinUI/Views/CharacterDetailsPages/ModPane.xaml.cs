@@ -225,6 +225,30 @@ public sealed partial class ModPane : UserControl
         keySwap.IsUnsaved = true;
     }
 
+    /// <summary>
+    /// 「按键映射」列表里的胶囊录制完成：只改目标 ini 行的按键表达式，
+    /// 注释 / 缩进 / 编码 / 换行风格都保持原样（见 <see cref="ModIniKeyBindingWriter"/>）。
+    /// </summary>
+    private void OnIniKeyBindingRecorded(object? sender, string newKey)
+    {
+        if (sender is not InPlaceKeyCapsule capsule ||
+            capsule.DataContext is not ModIniKeyBindingEntry entry)
+        {
+            return;
+        }
+
+        if (ModIniKeyBindingWriter.TryUpdateKey(entry, newKey, out var error))
+        {
+            capsule.IsUnsaved = false;
+            return;
+        }
+
+        App.GetService<NotificationManager>()?.ShowNotification(
+            "按键保存失败",
+            error ?? "无法写入 ini 文件。",
+            TimeSpan.FromSeconds(6));
+    }
+
     /// <summary>两次「这一拖收不了」提示之间的最短间隔，见 <see cref="NotifyDragRefused"/>。</summary>
     private const int DragRefusalNoticeMinimumIntervalMs = 3000;
 
