@@ -125,6 +125,22 @@ public class ActivationService : IActivationService
         // Activate the MainWindow.
         App.MainWindow.Activate();
 
+        // 窗口尺寸/最大化必须在 Activate 之后应用：WinUI 在窗口首次显示时会用自己的
+        // 默认尺寸，激活前调 Maximize/SetWindowSize 会被这一次显示覆盖 —— 用户看到的
+        // 就是「每次开机窗口都不完整、也不是最大化」。排进 DispatcherQueue，等这次
+        // 显示真正处理完再改。
+        App.MainWindow.DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                await SetWindowSettings();
+            }
+            catch (Exception e)
+            {
+                _logger.Warning(e, "应用窗口尺寸/位置失败（仅影响启动时窗口大小）");
+            }
+        });
+
         // 拖放通道：关掉 UAC 的机器上 WinUI 3 收不到外部拖放，由自有落点顶上。
         // 排在这儿的唯一原因是窗口此时才拿到 HWND；要不要真的挂由通道内部的门禁决定。
         AttachDropChannel();
@@ -303,7 +319,6 @@ public class ActivationService : IActivationService
     {
         await _selectedGameService.InitializeAsync();
         await SetLanguage();
-        await SetWindowSettings();
         await _themeSelectorService.InitializeAsync().ConfigureAwait(false);
         _notificationManager.Initialize();
     }
@@ -362,8 +377,15 @@ public class ActivationService : IActivationService
     private async Task SetWindowSettings()
     {
         var screenSize = await _localSettingsService.ReadSettingAsync<ScreenSizeSettings>(ScreenSizeSettings.Key);
+
+        // 首次启动（没有设置）时直接最大化：WinUI 的默认窗口是 800×600 左右，
+        // 在 2K/4K 屏上就是「只显示一小块」。
         if (screenSize == null)
+        {
+            _logger.Debug("No saved window settings; maximizing on first start");
+            App.MainWindow.Maximize();
             return;
+        }
 
         if (screenSize.PersistWindowSize && screenSize.Width != 0 && screenSize.Height != 0)
         {
@@ -378,9 +400,17 @@ public class ActivationService : IActivationService
                 App.MainWindow.AppWindow.Move(new PointInt32(screenSize.XPosition, screenSize.YPosition));
             else
                 App.MainWindow.CenterOnScreen();
+        }
 
-            if (screenSize.IsFullScreen)
-                App.MainWindow.Maximize();
+        // 最大化状态与「是否记住位置」无关。旧代码把 Maximize 放在 PersistWindowPosition
+        // 分支里：用户关掉「记住位置」后，即使上次是最大化，下次启动也不会最大化。
+        if (screenSize.IsFullScreen)
+            App.MainWindow.Maximize();
+        else if (screenSize.Width <= 0 || screenSize.Height <= 0)
+        {
+            // 尺寸被清空（例如更新/同步路径直接 Exit，没来得及保存）时也别退回默认小窗。
+            _logger.Debug("Saved window size is empty; maximizing instead of using the default size");
+            App.MainWindow.Maximize();
         }
     }
 
