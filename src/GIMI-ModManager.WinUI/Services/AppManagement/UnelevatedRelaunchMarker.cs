@@ -107,6 +107,9 @@ internal static class UnelevatedRelaunchMarker
         }
     }
 
+    /// <summary>放弃这次交接（新进程没起来时清掉凭条，免得下一次启动白等一个死 pid）。</summary>
+    internal static void Clear(ILogger logger) => Delete(logger);
+
     private static void Delete(ILogger logger)
     {
         try
