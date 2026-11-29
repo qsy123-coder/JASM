@@ -118,7 +118,13 @@ public partial class App : Application
                 // Absolute rather than "logs\\log.txt": a relative path resolves against the current working
                 // directory, which is not always the exe's folder — a shortcut with its own "start in", or the
                 // single-file self-update script relaunching JASM from its temp workDir, would move the log.
-                configuration.WriteTo.File(formatter: mt, Path.Combine(AppContext.BaseDirectory, "logs", "log.txt"));
+                // buffered: 日志先进内存队列、每 2 秒刷盘。默认的逐条同步写入在
+                // FileSystemWatcher 错误风暴 / 批量解析 ini 时会直接卡住调用线程（UI 线程也会）。
+                configuration.WriteTo.File(
+                    formatter: mt,
+                    path: Path.Combine(AppContext.BaseDirectory, "logs", "log.txt"),
+                    buffered: true,
+                    flushToDiskInterval: TimeSpan.FromSeconds(2));
                 if (Debugger.IsAttached) configuration.WriteTo.Debug();
             })
             .ConfigureServices((context, services) =>
