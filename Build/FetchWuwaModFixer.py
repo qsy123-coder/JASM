@@ -31,7 +31,10 @@ CLI_URL = (
 
 EXPECTED_CONFIG_VERSION = "3.8.0"
 MIN_REQUIRED_CONFIG_VERSION = "3.8.0"
+# 首选 JASM COS：运维替换这里的 config.json 后，已发布客户端的静默检查就能拿到，
+# 不需要重新发版。Gitee / GitHub 只作为 COS 不可用时的构建期回退。
 CONFIG_URLS = [
+    "https://jasm-modenv-1327973389.cos.ap-guangzhou.myqcloud.com/modenv/wuwa-mod-fixer/config.json",
     "https://gitee.com/moonholder/Wuwa_Mod_Fixer/raw/main/config.json",
     "https://raw.githubusercontent.com/Moonholder/Wuwa_Mod_Fixer/main/config.json",
 ]

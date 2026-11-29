@@ -8,14 +8,17 @@ namespace JASM.Tests;
 public class WuwaConfigUpdateSourcesTests
 {
     [Fact]
-    public void TriesGiteeBeforeGitHub()
+    public void TriesCosBeforeGiteeAndGitHub()
     {
-        Assert.Equal(2, WuwaConfigUpdateSources.Sources.Count);
-        Assert.Contains("gitee.com", WuwaConfigUpdateSources.Sources[0].Host);
-        Assert.Contains("githubusercontent.com", WuwaConfigUpdateSources.Sources[1].Host);
+        Assert.Equal(3, WuwaConfigUpdateSources.Sources.Count);
+        Assert.Contains("jasm-modenv-1327973389.cos.ap-guangzhou.myqcloud.com",
+            WuwaConfigUpdateSources.Sources[0].Host);
+        Assert.Contains("gitee.com", WuwaConfigUpdateSources.Sources[1].Host);
+        Assert.Contains("githubusercontent.com", WuwaConfigUpdateSources.Sources[2].Host);
     }
 
     [Theory]
+    [InlineData("https://jasm-modenv-1327973389.cos.ap-guangzhou.myqcloud.com/modenv/wuwa-mod-fixer/config.json")]
     [InlineData("https://gitee.com/moonholder/Wuwa_Mod_Fixer/raw/main/config.json")]
     [InlineData("https://raw.githubusercontent.com/Moonholder/Wuwa_Mod_Fixer/main/config.json")]
     [InlineData("https://github.com/Moonholder/Wuwa_Mod_Fixer")]

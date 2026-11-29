@@ -3,15 +3,17 @@ namespace GIMI_ModManager.Core.Services.WuwaModFixer;
 /// <summary>
 /// 配置更新源的顺序与主机白名单。
 ///
-/// Gitee 排第一是因为国内直连更稳；GitHub raw 是回退。允许的主机写死在这里，
-/// 是为了防止上游/中间人把重定向指到一个陌生地址 —— 我们只下载 JSON，不执行它，
-/// 但「从哪里取」仍然应该由我们说了算。
+/// **JASM COS 排第一**：运维只需替换 COS 上的 config.json，已发布客户端就能拿到新配置，
+/// 不需要发新版 JASM。Gitee / GitHub raw 保留为 COS 不可用时的回退。
+/// 允许的主机写死在这里，是为了防止上游/中间人把重定向指到一个陌生地址 ——
+/// 我们只下载 JSON，不执行它，但「从哪里取」仍然应该由我们说了算。
 /// </summary>
 public static class WuwaConfigUpdateSources
 {
     /// <summary>按顺序尝试的源。</summary>
     public static IReadOnlyList<Uri> Sources { get; } =
     [
+        WuwaModFixerProtocol.CosConfigUrl,
         WuwaModFixerProtocol.GiteeConfigUrl,
         WuwaModFixerProtocol.GitHubConfigUrl
     ];
@@ -19,6 +21,8 @@ public static class WuwaConfigUpdateSources
     /// <summary>允许的主机（大小写不敏感）。</summary>
     private static readonly string[] AllowedHosts =
     [
+        "jasm-modenv-1327973389.cos.ap-guangzhou.myqcloud.com",
+        "cos.ap-guangzhou.myqcloud.com",
         "gitee.com",
         "github.com",
         "raw.githubusercontent.com",
