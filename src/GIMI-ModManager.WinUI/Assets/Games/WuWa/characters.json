@@ -1074,5 +1074,39 @@
     "InGameSkins": [],
     "InternalName": "Lily",
     "DisplayName": "Lily"
+  },
+  {
+    "Keys": [
+      "anna",
+      "安娜",
+      "안나",
+      "アンナ",
+      "Anna"
+    ],
+    "Image": "Anna.webp",
+    "Rarity": 5,
+    "Element": "Fusion",
+    "Class": "Rectifier",
+    "ModFilesName": "Anna",
+    "InGameSkins": [],
+    "InternalName": "Anna",
+    "DisplayName": "Anna"
+  },
+  {
+    "Keys": [
+      "lucielle",
+      "露希尔",
+      "루시엘",
+      "ルシェル",
+      "Lucielle"
+    ],
+    "Image": "Lucielle.webp",
+    "Rarity": 5,
+    "Element": "Spectro",
+    "Class": "Pistols",
+    "ModFilesName": "Lucielle",
+    "InGameSkins": [],
+    "InternalName": "Lucielle",
+    "DisplayName": "Lucielle"
   }
 ]
