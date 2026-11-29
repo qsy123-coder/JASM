@@ -149,9 +149,54 @@ public sealed class CharacterModList : ICharacterModList
         _logger?.Debug("Created {CharacterName} mod folder", Character.InternalName);
     }
 
+    // FileSystemWatcher 出错（目录被删/权限变化/内部缓冲溢出）时会**连续**触发 Error；
+    // 每个事件都同步写一条日志，实测能在一秒内刷出上百条，直接拖慢 UI 线程与磁盘。
+    // 这里限流，并在出错后停掉 watcher（它此时已经不可靠），延迟重建一次。
+    private long _lastWatcherErrorLogTicks;
+    private int _watcherErrorsSinceLog;
+
     private void OnWatcherError(object sender, ErrorEventArgs e)
     {
-        _logger?.Error(e.GetException(), "Error in FileSystemWatcher");
+        var errors = Interlocked.Increment(ref _watcherErrorsSinceLog);
+        var now = Environment.TickCount64;
+
+        if (now - Interlocked.Read(ref _lastWatcherErrorLogTicks) > 30_000)
+        {
+            Interlocked.Exchange(ref _lastWatcherErrorLogTicks, now);
+            Interlocked.Exchange(ref _watcherErrorsSinceLog, 0);
+            _logger?.Warning(e.GetException(),
+                "FileSystemWatcher error ({Count} since last log); watcher disabled and will be recreated",
+                errors);
+        }
+
+        if (sender is not FileSystemWatcher watcher)
+            return;
+
+        try
+        {
+            watcher.EnableRaisingEvents = false;
+        }
+        catch
+        {
+            // 已经释放/正在释放，忽略
+        }
+
+        // 给目录一次恢复的机会（安装/杀软扫描结束后重建），只重建一次，避免错误风暴循环。
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            try
+            {
+                if (!Directory.Exists(AbsModsFolderPath))
+                    return;
+
+                watcher.EnableRaisingEvents = true;
+            }
+            catch
+            {
+                // watcher 已释放或目录仍不可用 —— 下一次加载角色时会重新创建
+            }
+        });
     }
 
     private void OnModDeleted(object sender, FileSystemEventArgs e)
