@@ -41,7 +41,7 @@ public class WuwaModFixerProtocolTests
     [Fact]
     public void PinnedCliVersionAndHashArePresent()
     {
-        Assert.Equal("3.7.0", WuwaModFixerProtocol.CliVersion);
+        Assert.Equal("3.8.0", WuwaModFixerProtocol.CliVersion);
         Assert.Equal(64, WuwaModFixerProtocol.CliSha256.Length);
     }
 }
