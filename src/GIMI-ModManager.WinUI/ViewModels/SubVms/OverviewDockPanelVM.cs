@@ -20,6 +20,14 @@ public partial class OverviewDockPanelVM : ObservableRecipient
 
     public void Initialize()
     {
+        // 页面启用了 NavigationCacheMode，OnNavigatedTo 会对同一个 VM 反复调用；
+        // 这里必须幂等，否则每进一次角色页就多出一排属性图标。
+        if (Elements.Count > 0)
+        {
+            IsInitialized = true;
+            return;
+        }
+
         var elements = _gameService.GetElements().Where(e => !e.InternalNameEquals("None")).Reverse();
 
         foreach (var element in elements)
@@ -28,6 +36,14 @@ public partial class OverviewDockPanelVM : ObservableRecipient
         }
 
         IsInitialized = true;
+    }
+
+    /// <summary>清掉属性图标上的选中态（页面缓存后，切分类时不能把上一类的筛选带过去）。</summary>
+    public void ResetSelection()
+    {
+        foreach (var element in Elements)
+            element.IsSelected = false;
+        SelectedElements.Clear();
     }
 
 

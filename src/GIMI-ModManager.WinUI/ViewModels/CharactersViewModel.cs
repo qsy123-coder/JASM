@@ -329,8 +329,25 @@ public partial class CharactersViewModel : ObservableRecipient, INavigationAware
             category = _gameService.GetCategories().First();
         }
 
+        // 页面启用了 NavigationCacheMode：同一个 VM 会反复走 OnNavigatedTo。
+        // 所有集合/订阅/筛选状态都必须在这里重置，否则每进一次就多一份事件订阅、
+        // 一排属性图标、一份排序项与预设项。
+        _isNavigating = true;
+        _filters.Clear();
+        _searchText = string.Empty;
+        SuggestionsBox.Clear();
+        ShowOnlyCharactersWithMods = false;
+        ShowOnlyModsWithNotifications = false;
+        ShowOnlyWithEnabledMods = false;
+
+        _busyService.BusyChanged -= OnBusyChangedHandler;
         _busyService.BusyChanged += OnBusyChangedHandler;
+        Messenger.UnregisterAll(this);
         Messenger.RegisterAll(this);
+
+        DockPanelVM.FilterElementSelected -= FilterElementSelected;
+        DockPanelVM.FilterElementSelected += FilterElementSelected;
+        DockPanelVM.ResetSelection();
 
         _category = category;
         CategoryPageTitle =
@@ -446,6 +463,7 @@ public partial class CharactersViewModel : ObservableRecipient, INavigationAware
         }
 
         var modPresets = await _modPresetHandlerService.GetModPresetsAsync();
+        ModPresets.Clear();
         modPresets.ForEach(preset =>
             ModPresets.Add(new CharactersViewModels.ModPresetEntryVm(preset.Name, ApplyPresetCommand)));
 
@@ -1300,6 +1318,9 @@ public partial class CharactersViewModel : ObservableRecipient, INavigationAware
 
     private void InitializeSorters()
     {
+        // 页面缓存后 OnNavigatedTo 会重复执行；不先清空就会每进一次多一套排序项。
+        SortingMethods.Clear();
+
         var lastCharacters = new List<CharacterGridItemModel>
         {
             FindCharacterByInternalName(_gameService.GlidersCharacterInternalName)!,
