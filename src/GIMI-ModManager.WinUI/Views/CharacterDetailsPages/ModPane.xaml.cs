@@ -4,6 +4,7 @@ using GIMI_ModManager.Core.Entities.Mods.Helpers;
 using GIMI_ModManager.WinUI.Services.Input;
 using GIMI_ModManager.WinUI.Services.Notifications;
 using GIMI_ModManager.WinUI.ViewModels.CharacterDetailsViewModels.SubViewModels;
+using GIMI_ModManager.WinUI.Views.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -201,6 +202,27 @@ public sealed partial class ModPane : UserControl
         _isKeySwapExpanded = !_isKeySwapExpanded;
         KeySwapChevron.Glyph = _isKeySwapExpanded ? "" : "";
         KeySwapContent.Visibility = _isKeySwapExpanded ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 按键胶囊录制完成：把新表达式写回对应的前进 / 后退字段。
+    /// 保存仍走原有的「值比较」逻辑（<see cref="ModPaneVM"/> 的 AnyKeySwapChanges），
+    /// 这里只置一个未保存圆点。
+    /// </summary>
+    private void OnKeySwapKeyRecorded(object? sender, string newKey)
+    {
+        if (sender is not InPlaceKeyCapsule capsule ||
+            capsule.DataContext is not ModPaneFieldsKeySwapVm keySwap)
+        {
+            return;
+        }
+
+        if (capsule.IsForward)
+            keySwap.ForwardHotkey = newKey;
+        else
+            keySwap.BackwardHotkey = newKey;
+
+        keySwap.IsUnsaved = true;
     }
 
     /// <summary>两次「这一拖收不了」提示之间的最短间隔，见 <see cref="NotifyDragRefused"/>。</summary>
