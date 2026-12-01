@@ -18,7 +18,8 @@ public class WuwaFixOptionsTests
         Assert.False(options.Rendering33);
         Assert.False(options.AemeathMech);
         Assert.Equal(0, options.AeroFixMode);
-        Assert.Empty(options.ToArguments());
+        Assert.Equal(WuwaSlotOverlapMode.Keep, options.SlotOverlap);
+        Assert.Equal(["--slot-overlap", "keep"], options.ToArguments());
     }
 
     [Fact]
@@ -28,7 +29,7 @@ public class WuwaFixOptionsTests
 
         Assert.False(normalized.DerivedHashes);
         Assert.True(normalized.StableTexture);
-        Assert.Equal(["--stable-texture"], normalized.ToArguments());
+        Assert.Equal(["--stable-texture", "--slot-overlap", "keep"], normalized.ToArguments());
     }
 
     [Theory]
@@ -59,8 +60,29 @@ public class WuwaFixOptionsTests
             AeroFixMode: 2);
 
         Assert.Equal(
-            ["--derived-hashes", "--rendering-33", "--aemeath-mech", "--aero-fix", "2"],
+            ["--derived-hashes", "--rendering-33", "--aemeath-mech", "--aero-fix", "2",
+                "--slot-overlap", "keep"],
             options.ToArguments());
+    }
+
+    [Theory]
+    [InlineData(WuwaSlotOverlapMode.Ask, "ask")]
+    [InlineData(WuwaSlotOverlapMode.Shift, "shift")]
+    [InlineData(WuwaSlotOverlapMode.Keep, "keep")]
+    [InlineData(WuwaSlotOverlapMode.Skip, "skip")]
+    public void SlotOverlapMapsToCliValue(WuwaSlotOverlapMode mode, string expected)
+    {
+        var arguments = new WuwaFixOptions(SlotOverlap: mode).ToArguments();
+
+        Assert.Equal(["--slot-overlap", expected], arguments);
+    }
+
+    [Fact]
+    public void InvalidSlotOverlapNormalizesToKeep()
+    {
+        var normalized = new WuwaFixOptions(SlotOverlap: (WuwaSlotOverlapMode)99).Normalize();
+
+        Assert.Equal(WuwaSlotOverlapMode.Keep, normalized.SlotOverlap);
     }
 
     [Fact]
