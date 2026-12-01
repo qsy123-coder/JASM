@@ -13,7 +13,8 @@ public class WuwaModCliCommandTests
         var arguments = WuwaModCliCommand.Build(@"D:\Mods\feixue", @"C:\JASM\config.json", new WuwaFixOptions());
 
         Assert.Equal(
-            ["--path", @"D:\Mods\feixue", "--format", "json", "--config", @"C:\JASM\config.json"],
+            ["--path", @"D:\Mods\feixue", "--format", "json", "--config", @"C:\JASM\config.json",
+                "--slot-overlap", "keep"],
             arguments);
     }
 
@@ -36,9 +37,11 @@ public class WuwaModCliCommandTests
         var arguments = WuwaModCliCommand.Build(@"D:\mods\a", @"D:\config.json",
             new WuwaFixOptions(Rendering33: true, AeroFixMode: 1));
 
-        Assert.Equal("--rendering-33", arguments[^3]);
-        Assert.Equal("--aero-fix", arguments[^2]);
-        Assert.Equal("1", arguments[^1]);
+        Assert.Contains("--rendering-33", arguments);
+        Assert.Contains("--aero-fix", arguments);
+        Assert.Contains("1", arguments);
+        Assert.Equal("--slot-overlap", arguments[^2]);
+        Assert.Equal("keep", arguments[^1]);
     }
 
     [Theory]
