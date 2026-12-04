@@ -56,6 +56,31 @@ public class WuwaModCliEventTests
     }
 
     [Fact]
+    public void ParsesAmbiguousSlotSessionFromFinishSummary()
+    {
+        const string line = """
+            {"event":"finish","success":true,"message":"done","summary":{"total_files":3,"session_ts":"2026-12-04 20-07-01","ambiguous_items":[{"item_id":"d14336dd","section_name":"TextureOverrideComponent0"},{"item_id":"03aa2488"}]}}
+            """;
+
+        Assert.True(WuwaModCliEvent.TryParse(line, out var evt));
+
+        Assert.NotNull(evt);
+        Assert.Equal(WuwaModCliEventKind.Finish, evt.Kind);
+        Assert.Equal("2026-12-04 20-07-01", evt.SessionTs);
+        Assert.Equal(["d14336dd", "03aa2488"], evt.AmbiguousItemIds);
+    }
+
+    [Fact]
+    public void FinishWithoutAmbiguousItemsHasNullSession()
+    {
+        Assert.True(WuwaModCliEvent.TryParse(
+            """{"event":"finish","success":true,"summary":{"total_files":1}}""", out var evt));
+
+        Assert.Null(evt!.SessionTs);
+        Assert.Null(evt.AmbiguousItemIds);
+    }
+
+    [Fact]
     public void AcceptsBooleanEncodedAsString()
     {
         Assert.True(WuwaModCliEvent.TryParse("""{"event":"finish","success":"false"}""", out var evt));

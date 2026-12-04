@@ -83,18 +83,57 @@ internal sealed class WuwaModFixerEngine
     /// 执行一个 Mod。CLI/配置缺失直接抛异常，由会话层决定是否重放后重试；
     /// 其余失败（非零退出、超时）以结果对象返回，不抛。
     /// </summary>
-    public Task<WuwaModCliRunResult> RunModAsync(
+    public async Task<WuwaModCliRunResult> RunModAsync(
         WuwaFixTarget target,
         WuwaFixOptions options,
         IProgress<WuwaModCliEvent>? progress,
         CancellationToken cancellationToken = default)
     {
-        return _runner.RunAsync(
+        var result = await _runner.RunAsync(
             WuwaModFixerProvisioner.CliPath,
             WuwaModFixerProvisioner.ConfigPath,
             target.ModPath,
             options,
             progress,
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+
+        // 3.8 槽位修复是两阶段的：第一阶段只记录歧义（mixed_epoch_conflict），
+        // 必须在同一 session 上再跑一次 --resolve-session 才会真正改 ini。
+        // 上游 GUI 用抽屉让用户选；JASM 统一按「保留新版」自动完成第二阶段。
+        var finish = result.FinishEvent;
+        if (finish is
+            {
+                Success: true,
+                SessionTs: { Length: > 0 } sessionTs,
+                AmbiguousItemIds: { Count: > 0 } itemIds
+            })
+        {
+            progress?.Report(new WuwaModCliEvent(
+                WuwaModCliEventKind.Log,
+                Message: $"槽位重叠：按新版处理 {itemIds.Count} 个组件…"));
+
+            var resolve = await _runner.ResolveSessionAsync(
+                WuwaModFixerProvisioner.CliPath,
+                WuwaModFixerProvisioner.ConfigPath,
+                sessionTs,
+                itemIds,
+                progress,
+                cancellationToken).ConfigureAwait(false);
+
+            if (resolve.FinishEvent is { Success: true } resolved)
+            {
+                var message = resolved.Message ?? "槽位重叠已按新版处理";
+                _logger.Information("[修复引擎] {Message}（session={Session}）", message, sessionTs);
+                return result with { FinishEvent = finish with { Message = message } };
+            }
+
+            _logger.Warning("[修复引擎] 槽位第二阶段失败：{Error}",
+                resolve.FinishEvent?.Message ?? resolve.StandardErrorTail);
+            progress?.Report(new WuwaModCliEvent(
+                WuwaModCliEventKind.Log,
+                Message: "槽位第二阶段失败：" + (resolve.FinishEvent?.Message ?? "未知错误")));
+        }
+
+        return result;
     }
 }

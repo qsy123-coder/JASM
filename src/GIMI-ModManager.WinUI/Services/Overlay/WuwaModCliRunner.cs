@@ -28,11 +28,50 @@ internal sealed class WuwaModCliRunner
 
     private const int StandardErrorTailLines = 30;
 
-    public async Task<WuwaModCliRunResult> RunAsync(
+    public Task<WuwaModCliRunResult> RunAsync(
         string cliPath,
         string configPath,
         string modDirectory,
         WuwaFixOptions options,
+        IProgress<WuwaModCliEvent>? progress,
+        CancellationToken cancellationToken = default)
+        => RunProcessAsync(cliPath, modDirectory,
+            WuwaModCliCommand.Build(modDirectory, configPath, options), progress, cancellationToken);
+
+    /// <summary>
+    /// 第二阶段：把第一阶段 finish 里的歧义槽位按「保留新版」写回。
+    /// 命令形如 <c>--resolve-session &lt;ts&gt; --keep-ids id1,id2</c>，不需要 <c>--path</c>。
+    /// </summary>
+    public Task<WuwaModCliRunResult> ResolveSessionAsync(
+        string cliPath,
+        string configPath,
+        string sessionTimestamp,
+        IReadOnlyList<string> keepItemIds,
+        IProgress<WuwaModCliEvent>? progress,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>
+        {
+            "--config", configPath,
+            "--format", "json",
+            "--resolve-session", sessionTimestamp
+        };
+
+        if (keepItemIds.Count > 0)
+        {
+            arguments.Add("--keep-ids");
+            arguments.Add(string.Join(",", keepItemIds));
+        }
+
+        return RunProcessAsync(cliPath,
+            Path.GetDirectoryName(configPath) ?? Environment.CurrentDirectory,
+            arguments, progress, cancellationToken);
+    }
+
+    private async Task<WuwaModCliRunResult> RunProcessAsync(
+        string cliPath,
+        string workingDirectory,
+        IReadOnlyList<string> arguments,
         IProgress<WuwaModCliEvent>? progress,
         CancellationToken cancellationToken = default)
     {
@@ -42,7 +81,7 @@ internal sealed class WuwaModCliRunner
         var startInfo = new ProcessStartInfo
         {
             FileName = cliPath,
-            WorkingDirectory = modDirectory,
+            WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -52,7 +91,7 @@ internal sealed class WuwaModCliRunner
             StandardErrorEncoding = new UTF8Encoding(false)
         };
 
-        foreach (var argument in WuwaModCliCommand.Build(modDirectory, configPath, options))
+        foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
         using var process = new Process { StartInfo = startInfo };
