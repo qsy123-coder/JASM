@@ -26,7 +26,9 @@ public sealed record WuwaModCliEvent(
     string? Level = null,
     string? Message = null,
     bool? Success = null,
-    string RawLine = "")
+    string RawLine = "",
+    string? SessionTs = null,
+    IReadOnlyList<string>? AmbiguousItemIds = null)
 {
     /// <summary>
     /// 解析一行。空行/坏 JSON/缺 event 都返回 false；未知 event 返回 true + <see cref="WuwaModCliEventKind.Unknown"/>，
@@ -99,7 +101,9 @@ public sealed record WuwaModCliEvent(
                         WuwaModCliEventKind.Finish,
                         Message: GetString(root, "message"),
                         Success: GetBool(root, "success"),
-                        RawLine: trimmed);
+                        RawLine: trimmed,
+                        SessionTs: GetSummaryString(root, "session_ts"),
+                        AmbiguousItemIds: GetAmbiguousItemIds(root));
                     return true;
 
                 default:
@@ -116,6 +120,39 @@ public sealed record WuwaModCliEvent(
                     return true;
             }
         }
+    }
+
+    /// <summary>
+    /// 两阶段槽位修复：第一阶段 finish 的 <c>summary.session_ts</c> 是第二阶段
+    /// <c>--resolve-session</c> 的凭据。
+    /// </summary>
+    private static string? GetSummaryString(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty("summary", out var summary) || summary.ValueKind != JsonValueKind.Object)
+            return null;
+
+        return GetString(summary, name);
+    }
+
+    /// <summary>第一阶段 finish 的 <c>summary.ambiguous_items[].item_id</c>。</summary>
+    private static IReadOnlyList<string>? GetAmbiguousItemIds(JsonElement root)
+    {
+        if (!root.TryGetProperty("summary", out var summary) || summary.ValueKind != JsonValueKind.Object)
+            return null;
+
+        if (!summary.TryGetProperty("ambiguous_items", out var items) || items.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var ids = new List<string>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var id = GetString(item, "item_id");
+            if (!string.IsNullOrWhiteSpace(id))
+                ids.Add(id);
+        }
+
+        return ids.Count > 0 ? ids : null;
     }
 
     private static string? GetString(JsonElement root, string name) =>
