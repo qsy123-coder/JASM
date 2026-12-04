@@ -14,7 +14,7 @@ public class WuwaModCliCommandTests
 
         Assert.Equal(
             ["--path", @"D:\Mods\feixue", "--format", "json", "--config", @"C:\JASM\config.json",
-                "--slot-overlap", "keep"],
+                "--slot-overlap", "shift"],
             arguments);
     }
 
@@ -41,7 +41,7 @@ public class WuwaModCliCommandTests
         Assert.Contains("--aero-fix", arguments);
         Assert.Contains("1", arguments);
         Assert.Equal("--slot-overlap", arguments[^2]);
-        Assert.Equal("keep", arguments[^1]);
+        Assert.Equal("shift", arguments[^1]);
     }
 
     [Theory]

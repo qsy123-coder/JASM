@@ -99,7 +99,8 @@ internal sealed class WuwaModFixerEngine
 
         // 3.8 槽位修复是两阶段的：第一阶段只记录歧义（mixed_epoch_conflict），
         // 必须在同一 session 上再跑一次 --resolve-session 才会真正改 ini。
-        // 上游 GUI 用抽屉让用户选；JASM 统一按「保留新版」自动完成第二阶段。
+        // 上游 GUI 用抽屉让用户选「保持/更新」；JASM 统一按「更新」处理 ——
+        // 有 mixed conflict 说明 mod 仍是旧布局，整体后移才是能修好的那一侧。
         var finish = result.FinishEvent;
         if (finish is
             {
@@ -110,7 +111,7 @@ internal sealed class WuwaModFixerEngine
         {
             progress?.Report(new WuwaModCliEvent(
                 WuwaModCliEventKind.Log,
-                Message: $"槽位重叠：按新版处理 {itemIds.Count} 个组件…"));
+                Message: $"槽位重叠：按旧布局整体后移 {itemIds.Count} 个组件…"));
 
             var resolve = await _runner.ResolveSessionAsync(
                 WuwaModFixerProvisioner.CliPath,
@@ -122,7 +123,7 @@ internal sealed class WuwaModFixerEngine
 
             if (resolve.FinishEvent is { Success: true } resolved)
             {
-                var message = resolved.Message ?? "槽位重叠已按新版处理";
+                var message = resolved.Message ?? "槽位重叠已按旧布局整体后移";
                 _logger.Information("[修复引擎] {Message}（session={Session}）", message, sessionTs);
                 return result with { FinishEvent = finish with { Message = message } };
             }

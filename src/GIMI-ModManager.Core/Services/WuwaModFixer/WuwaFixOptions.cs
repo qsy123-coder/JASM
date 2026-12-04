@@ -4,9 +4,11 @@ namespace GIMI_ModManager.Core.Services.WuwaModFixer;
 /// 3.8.0 新增的槽位重叠策略，对应 CLI 的 <c>--slot-overlap</c>。
 ///
 /// JASM 浮窗**不向用户暴露**这个选择：上游 GUI 会在两阶段里弹抽屉逐个 ini 选
-/// 「保留新版 / 旧版后移」，普通用户不会判断；浮窗统一按「新版模组」处理
-/// （<see cref="Keep"/>，即 3.8 的绯雪/Hiyuki 槽位修复）。枚举保留是为了将来需要时
-/// 仍能表达 shift/skip，以及 CLI 参数映射的可测试性。
+/// 「保持（新布局）/ 更新（旧布局后移）」，普通用户不会判断。
+/// 出现 `mixed_epoch_conflict` 说明 mod 的槽位仍是旧布局 —— 统一按
+/// <see cref="Shift"/>（等价 GUI 的「更新」）整体后移。已是新布局的 mod 不会产生
+/// 歧义、不会走到这一步，因此不会被误移。枚举保留是为了将来需要时仍能表达
+/// keep/skip，以及 CLI 参数映射的可测试性。
 /// </summary>
 public enum WuwaSlotOverlapMode
 {
@@ -29,7 +31,7 @@ public sealed record WuwaFixOptions(
     bool Rendering33 = false,
     bool AemeathMech = false,
     int AeroFixMode = 0,
-    WuwaSlotOverlapMode SlotOverlap = WuwaSlotOverlapMode.Keep)
+    WuwaSlotOverlapMode SlotOverlap = WuwaSlotOverlapMode.Shift)
 {
     /// <summary>
     /// 归一化：Aero 模式夹到 0..2；两个互斥项同时为 true 时保留「应用稳定纹理」。
@@ -47,7 +49,7 @@ public sealed record WuwaFixOptions(
             DerivedHashes = derived,
             StableTexture = stable,
             AeroFixMode = Math.Clamp(AeroFixMode, 0, 2),
-            SlotOverlap = Enum.IsDefined(SlotOverlap) ? SlotOverlap : WuwaSlotOverlapMode.Keep
+            SlotOverlap = Enum.IsDefined(SlotOverlap) ? SlotOverlap : WuwaSlotOverlapMode.Shift
         };
     }
 
