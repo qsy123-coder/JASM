@@ -39,14 +39,14 @@ internal sealed class WuwaModCliRunner
             WuwaModCliCommand.Build(modDirectory, configPath, options), progress, cancellationToken);
 
     /// <summary>
-    /// 第二阶段：把第一阶段 finish 里的歧义槽位按「保留新版」写回。
-    /// 命令形如 <c>--resolve-session &lt;ts&gt; --keep-ids id1,id2</c>，不需要 <c>--path</c>。
+    /// 第二阶段：把第一阶段 finish 里的歧义槽位按「旧版布局、整体后移」写回。
+    /// 命令形如 <c>--resolve-session &lt;ts&gt; --shift-ids id1,id2</c>，不需要 <c>--path</c>。
     /// </summary>
     public Task<WuwaModCliRunResult> ResolveSessionAsync(
         string cliPath,
         string configPath,
         string sessionTimestamp,
-        IReadOnlyList<string> keepItemIds,
+        IReadOnlyList<string> shiftItemIds,
         IProgress<WuwaModCliEvent>? progress,
         CancellationToken cancellationToken = default)
     {
@@ -57,10 +57,10 @@ internal sealed class WuwaModCliRunner
             "--resolve-session", sessionTimestamp
         };
 
-        if (keepItemIds.Count > 0)
+        if (shiftItemIds.Count > 0)
         {
-            arguments.Add("--keep-ids");
-            arguments.Add(string.Join(",", keepItemIds));
+            arguments.Add("--shift-ids");
+            arguments.Add(string.Join(",", shiftItemIds));
         }
 
         return RunProcessAsync(cliPath,
